@@ -188,3 +188,24 @@ describe("mobile IME double-send dedup (#115505)", () => {
     expect(forwarder.filterTerminalData("xyz")).toBe("xyz");
   });
 });
+
+describe("desktop IME residue-slice workaround", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("delivers the commit once when xterm's slice emits the residue tail first", () => {
+    vi.useFakeTimers();
+    const send = vi.fn();
+    const forwarder = createPtyCompositionForwarder(send);
+
+    // "好的" + a caret moved between the characters + commit "啊": xterm's
+    // deferred substring slice sends the residue tail "的" instead of the
+    // commit. The forwarder must still deliver the commit exactly once; the
+    // bogus tail is suppressed upstream by clearing xterm's textarea
+    // (installImeCommitCapture), so it never reaches noteTerminalData here.
+    forwarder.noteTerminalData("的");
+    forwarder.onCompositionEnd("啊");
+    vi.runAllTimers();
+
+    expect(send).toHaveBeenCalledExactlyOnceWith("啊");
+  });
+});

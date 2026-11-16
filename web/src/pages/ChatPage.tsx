@@ -42,6 +42,7 @@ import { copyTextToClipboard } from "@/lib/clipboard";
 import { normalizeSessionTitle } from "@/lib/chat-title";
 import { createPtyCompositionForwarder } from "@/lib/pty-composition";
 import { shouldRestoreTerminalFocus } from "@/lib/pty-focus";
+import { installImeCommitCapture } from "@/lib/pty-ime";
 import { PtyResumeSanitizer } from "@/lib/pty-resume-sanitizer";
 import {
   PTY_CONNECTING_TIMEOUT_MS,
@@ -843,16 +844,18 @@ export default function ChatPage({ isActive = true }: { isActive?: boolean }) {
           mobileReplacementInputUntilRef.current = Date.now() + MOBILE_REPLACEMENT_WINDOW_MS;
         }
       };
-      const markCompositionEnd = (ev: CompositionEvent) => {
+      const markCompositionEnd = (data: string) => {
         mobileReplacementInputUntilRef.current = Date.now() + MOBILE_REPLACEMENT_WINDOW_MS;
-        compositionForwarder.onCompositionEnd(ev.data);
+        compositionForwarder.onCompositionEnd(data);
       };
 
       textarea.addEventListener("beforeinput", markReplacementInput, true);
-      textarea.addEventListener("compositionend", markCompositionEnd, true);
+      // Also clears xterm's helper textarea per commit so its residue-dependent
+      // composition slice cannot re-emit stale tail text (see pty-ime.ts).
+      const removeImeCommitCapture = installImeCommitCapture(textarea, markCompositionEnd);
       mobileInputCleanup = () => {
         textarea.removeEventListener("beforeinput", markReplacementInput, true);
-        textarea.removeEventListener("compositionend", markCompositionEnd, true);
+        removeImeCommitCapture();
       };
     }
 
