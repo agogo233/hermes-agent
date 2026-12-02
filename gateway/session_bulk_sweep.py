@@ -14,9 +14,8 @@ deletion across every principal's rows is still operator-only, never a remote
 or unauthenticated grant.
 """
 import asyncio
-from pathlib import Path
 
-from hermes_state_runtime import RuntimeStoreError
+from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
 from gateway.session_prune import _filters
 
 
@@ -35,11 +34,12 @@ async def delete_empty(connection, ref, params):
 
 
 async def _apply_delete_empty(authority):
-    from hermes_constants import get_hermes_home
-    sessions_dir = Path(get_hermes_home()) / 'sessions'
-    deleted = await asyncio.to_thread(
-        authority.db.delete_empty_sessions, sessions_dir=sessions_dir)
-    return {'deleted': deleted}
+    from gateway.session_ingress_media import native_inputs_root
+    from gateway.session_persistence import authority_persistence
+    store = authority_persistence(authority)
+    removed = await asyncio.to_thread(
+        store.sessions.delete_empty, media_root=str(native_inputs_root()))
+    return {'deleted': len(removed)}
 
 
 async def bulk_delete(connection, ref, params):
@@ -61,16 +61,15 @@ async def bulk_delete(connection, ref, params):
 
 
 async def _apply_bulk_delete(authority, ids, include_chain):
-    from hermes_constants import get_hermes_home
+    from gateway.session_ingress_media import native_inputs_root
     from gateway.session_mutations import retire_live_sessions
-    sessions_dir = Path(get_hermes_home()) / 'sessions'
-    skipped: list[str] = []
-    deleted = await asyncio.to_thread(
-        authority.db.delete_sessions, ids, sessions_dir=sessions_dir,
-        exclude_active_write_guards=True, skipped_ids=skipped,
-        include_compression_chain=include_chain)
+    from gateway.session_persistence import authority_persistence
+    store = authority_persistence(authority)
+    outcome = await asyncio.to_thread(
+        store.sessions.delete_many, ids, skip_guarded=True,
+        include_compression_chain=include_chain, media_root=str(native_inputs_root()))
     retire_live_sessions(authority, [i for i in ids if i])
-    return {'deleted': deleted, 'skipped': skipped}
+    return {'deleted': outcome.deleted, 'skipped': list(outcome.skipped_guarded)}
 
 
 async def dashboard_prune(connection, ref, params):
