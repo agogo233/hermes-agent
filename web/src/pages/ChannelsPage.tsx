@@ -887,7 +887,9 @@ export default function ChannelsPage() {
                 {platform.id === "weixin" && !viaRelay && (
                   <QrOnboardingPanel
                     applyPlatform="weixin"
-                    onChanged={load}
+                    onChanged={async () => {
+                      await load();
+                    }}
                     onRestartNeeded={() => setRestartNeeded(true)}
                     setRestartNeeded={setRestartNeeded}
                     showToast={showToast}
@@ -899,7 +901,9 @@ export default function ChannelsPage() {
                 {platform.id === "qqbot" && !viaRelay && (
                   <QrOnboardingPanel
                     applyPlatform="qqbot"
-                    onChanged={load}
+                    onChanged={async () => {
+                      await load();
+                    }}
                     onRestartNeeded={() => setRestartNeeded(true)}
                     setRestartNeeded={setRestartNeeded}
                     showToast={showToast}
